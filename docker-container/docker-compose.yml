@@ -1,0 +1,34 @@
+# Portable lumic deployment.
+#
+# vLLM is an independent, externally-run service — this compose only runs
+# lumic and points its OpenAI-compatible provider at vLLM via config.json.
+#
+#   docker compose up -d        # build + start
+#   docker compose logs -f      # follow logs
+#
+# Edit ./config.json to set the vLLM base_url / model. Put secrets in ./.env.
+services:
+  lumic:
+    build:
+      # Build context is the repo root (one level up), so this folder stays
+      # self-contained while reusing the project Dockerfile.
+      context: ..
+      dockerfile: Dockerfile
+    image: lumic:latest
+    container_name: lumic
+    restart: unless-stopped
+    ports:
+      - "${LUMIC_PORT:-8080}:8080"
+    environment:
+      # Use the mounted config rather than the one baked into the image.
+      LUMIC_CONFIG: /config.json
+      # Only consulted if config.json sets "api_key_env": "VLLM_API_KEY".
+      VLLM_API_KEY: ${VLLM_API_KEY:-}
+    volumes:
+      # Mounted read-only so the running (non-root) container can't alter it.
+      - ./config.json:/config.json:ro
+    # Lets the container reach a vLLM running on the Docker host as
+    # http://host.docker.internal:8000 on Linux too (works out of the box on
+    # Docker Desktop for Windows/Mac).
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
